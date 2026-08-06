@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>나의 업무 캘린더 (Supabase)</title>
+<!-- Supabase JS client -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<!-- Mammoth.js (docx 파싱) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<!-- PDF.js (pdf 파싱) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+<script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';</script>
+<style>
+  :root{
+    --bg:#f5f6fa;
+    --card:#ffffff;
+    --border:#e5e7ee;
+    --text:#25272e;
+    --sub:#7a7d8a;
+    --accent:#4b6bfb;
+    --accent-light:#eef1ff;
+    --green:#2fb380;
+    --amber:#e7a83a;
+    --red:#e15b5b;
+    --purple:#8a63d2;
+    --gray:#9498a3;
+    --radius:12px;
+    --shadow:0 1px 3px rgba(20,20,40,0.06), 0 1px 2px rgba(20,20,40,0.04);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',-apple-system,BlinkMacSystemFont,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:1100px;margin:0 auto;padding:24px 20px 60px;}
+  header.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px;}
+  header.top h1{font-size:20px;margin:0;font-weight:700;}
+  .top-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .tabs{display:flex;gap:6px;background:var(--card);padding:5px;border-radius:10px;box-shadow:var(--shadow);}
+  .tab-btn{border:none;background:transparent;padding:9px 18px;border-radius:8px;font-size:14px;font-weight:600;color:var(--sub);cursor:pointer;transition:.15s;}
+  .tab-btn.active{background:var(--accent);color:#fff;}
+  .tab-panel{display:none;}
+  .tab-panel.active{display:block;}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;margin-bottom:18px;}
+  .card h2{font-size:15px;margin:0 0 14px;font-weight:700;}
+  .conn-banner{background:#fff7e6;border:1px solid #f3d99b;color:#8a5c00;border-radius:9px;padding:10px 14px;margin-bottom:16px;font-size:13px;line-height:1.5;}
+  .conn-banner.error{background:#fdf4f4;border-color:#f3c6c6;color:#a12b2b;}
+  .conn-banner code{background:rgba(0,0,0,0.06);padding:1px 5px;border-radius:4px;}
+  /* ---- Todo panel (top of tab1) ---- */
+  .todo-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
+  .todo-header .title-group{display:flex;align-items:baseline;gap:8px;}
+  .todo-header h2{margin:0;}
+  .todo-header .range{font-size:12px;color:var(--sub);}
+  .progress-wrap{display:flex;align-items:center;gap:10px;min-width:180px;}
+  .progress-track{width:120px;height:8px;background:#eceef4;border-radius:6px;overflow:hidden;}
+  .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),#7b93ff);border-radius:6px;transition:width .25s ease;}
+  .progress-text{font-size:13px;font-weight:700;color:var(--accent);white-space:nowrap;}
+  .todo-add-form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:14px;border-bottom:1px dashed var(--border);}
+  .todo-add-form input[type=text]{flex:1;min-width:160px;}
+  input[type=text],input[type=date],input[type=time],select,textarea{
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:8px 10px;
+    font-size:13px;
+    font-family:inherit;
+    background:#fbfbfd;
+    color:var(--text);
+  }
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-light);border-color:var(--accent);}
+  button{cursor:pointer;font-family:inherit;}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-primary{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;}
+  .btn-primary:hover{background:#3a58e0;}
+  .btn-ghost{background:transparent;border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:12px;color:var(--sub);}
+  .btn-ghost:hover{background:#f0f1f6;}
+  .btn-magic{background:#f3ecfc;border:1px solid #ddc9f5;border-radius:8px;padding:7px 12px;font-size:12px;color:var(--purple);font-weight:600;}
+  .btn-magic:hover{background:#ebdcf9;}
+  .btn-icon{background:transparent;border:none;color:var(--sub);font-size:15px;padding:4px 6px;border-radius:6px;}
+  .btn-icon:hover{background:#f0f1f6;color:var(--red);}
+  .glabel{font-size:11px;font-weight:700;color:var(--sub);margin:10px 0 6px;text-transform:uppercase;letter-spacing:.03em;}
+  .todo-list{display:flex;flex-direction:column;gap:6px;}
+  .todo-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:#fafbfd;border:1px solid var(--border);}
+  .todo-item.overdue{border-color:#f3c6c6;background:#fdf4f4;}
+  .todo-item.done .todo-text{text-decoration:line-through;color:var(--sub);}
+  .todo-item input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);cursor:pointer;flex-shrink:0;}
+  .todo-text{flex:1;font-size:13.5px;}
+  .todo-meta{font-size:11px;color:var(--sub);white-space:nowrap;}
+  .badge{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:20px;white-space:nowrap;}
+  .badge.high{background:#fde8e8;color:var(--red);}
+  .badge.mid{background:#fef3e0;color:var(--amber);}
+  .badge.low{background:#e8f6ef;color:var(--green);}
+  .badge.overdue{background:var(--red);color:#fff;}
+  .badge.action-tag{background:var(--accent-light);color:var(--accent);}
+  .empty-hint{color:var(--sub);font-size:13px;padding:14px 0;text-align:center;}
+  .toggle-more{font-size:12px;color:var(--accent);background:none;border:none;padding:8px 0 0;cursor:pointer;font-weight:600;}
+  .overdue-box{background:#fdf4f4;border:1px solid #f3c6c6;border-radius:9px;padding:10px 12px;margin-bottom:14px;}
+  .overdue-box .glabel{color:var(--red);margin-top:0;}
+  .todo-week-wrap{display:flex;flex-direction:column;gap:2px;margin-bottom:4px;}
+  .todo-week-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;}
+  .todo-week-row.header-row .glabel{text-align:center;margin:0 0 4px;font-size:12px;}
+  .todo-day-col{border:1px solid var(--border);border-radius:8px;background:#fafbfd;padding:8px;min-height:160px;display:flex;flex-direction:column;cursor:pointer;}
+  .todo-day-col:hover{border-color:var(--accent);}
+  .quick-add-wrap{margin-top:6px;}
+  .quick-add-btn{width:100%;background:transparent;border:1px dashed var(--border);border-radius:6px;padding:5px 0;font-size:11px;color:var(--sub);cursor:pointer;}
+  .quick-add-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-light);}
+  .quick-add-input{width:100%;font-size:12px;padding:6px 8px;}
+  .todo-day-col.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-light);}
+  .todo-day-col .dcol-head{font-size:11.5px;font-weight:700;color:var(--sub);display:flex;justify-content:space-between;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--border);}
+  .todo-day-col.today .dcol-head{color:var(--accent);}
+  .todo-day-items{display:flex;flex-direction:column;gap:5px;overflow-y:auto;max-height:220px;flex:1;}
+  .todo-mini{display:flex;align-items:flex-start;gap:6px;font-size:12px;background:#fff;border:1px solid var(--border);border-radius:6px;padding:6px 7px;}
+  .todo-mini input[type=checkbox]{width:14px;height:14px;margin-top:2px;accent-color:var(--accent);flex-shrink:0;cursor:pointer;}
+  .todo-mini.done .mt-text{text-decoration:line-through;color:var(--sub);}
+  .todo-mini .mt-text{flex:1;word-break:break-word;line-height:1.4;}
+  .todo-mini .mt-del{border:none;background:none;color:var(--sub);cursor:pointer;font-size:11px;padding:0 2px;flex-shrink:0;}
+  .todo-mini.overdue{border-color:#f3c6c6;background:#fdf4f4;}
+  .todo-mini{cursor:grab;}
+  .todo-mini.dragging{opacity:0.4;}
+  .todo-day-col.drag-over{border-color:var(--accent);background:var(--accent-light);box-shadow:inset 0 0 0 2px var(--accent);}
+  .pr-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:4px;}
+  .pr-dot.high{background:var(--red);}
+  .pr-dot.mid{background:var(--amber);}
+  .pr-dot.low{background:var(--green);}
+  .pr-dot.action{background:var(--accent);}
+  /* ---- Calendar ---- */
+  .cal-card{padding-top:14px;}
+  .cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+  .cal-nav .month-label{font-size:16px;font-weight:700;}
+  .cal-nav-btns{display:flex;gap:6px;align-items:center;}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;}
+  .cal-dow{text-align:center;font-size:11.5px;font-weight:700;color:var(--sub);padding:4px 0;}
+  .cal-cell{min-height:88px;border-radius:9px;background:#fafbfd;border:1px solid var(--border);padding:6px;cursor:pointer;transition:.12s;position:relative;}
+  .cal-cell:hover{border-color:var(--accent);background:var(--accent-light);}
+  .cal-cell.other-month{opacity:.35;}
+  .cal-cell.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);}
+  .cal-daynum{font-size:12px;font-weight:700;color:var(--text);}
+  .cal-cell.today .cal-daynum{color:var(--accent);}
+  .cal-dots{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px;}
+  .cal-dot{font-size:10px;padding:1.5px 5px;border-radius:5px;background:var(--accent-light);color:var(--accent);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;}
+  .cal-dot.meeting{background:#eaf1ff;color:#3a5ed6;}
+  .cal-dot.업무{background:#e8f6ef;color:var(--green);}
+  .cal-dot.개인{background:#f3ecfc;color:var(--purple);}
+  .cal-dot.기타{background:#f0f1f6;color:var(--gray);}
+  .cal-dot.todo-dot{background:#fef3e0;color:#a9720c;}
+  .cal-dot.action-dot{background:#fde8e8;color:var(--red);}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--sub);}
+  .legend span{display:inline-flex;align-items:center;gap:5px;}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+  /* ---- Modal ---- */
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(20,22,30,.45);align-items:center;justify-content:center;z-index:100;padding:20px;}
+  .modal-overlay.open{display:flex;}
+  .modal{background:#fff;border-radius:14px;padding:22px;width:100%;max-width:460px;max-height:85vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.2);}
+  .modal.wide{max-width:660px;}
+  .modal h3{margin:0 0 14px;font-size:16px;}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:12px;font-weight:600;color:var(--sub);margin-bottom:5px;}
+  .field input,.field select,.field textarea{width:100%;}
+  .field textarea{resize:vertical;min-height:60px;}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}
+  .day-event-list{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;}
+  .day-event-item{border:1px solid var(--border);border-radius:9px;padding:9px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
+  .day-event-item .ev-cat{font-size:10.5px;font-weight:700;padding:1.5px 7px;border-radius:20px;}
+  .day-event-item .ev-title{font-weight:600;font-size:13.5px;}
+  .day-event-item .ev-detail{font-size:12px;color:var(--sub);margin-top:2px;}
+  .raw-field-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;}
+  .raw-field-row label{margin:0;}
+  .hint-text{font-size:11px;color:var(--sub);margin:-6px 0 10px;}
+  .parse-status-line{font-size:11.5px;font-weight:700;margin:-6px 0 10px;}
+  .parse-status-line.pending{color:var(--amber);}
+  .parse-status-line.done{color:var(--green);}
+  .parse-status-line.failed{color:var(--red);}
+  /* ---- Tab 2: Meetings (Double Accordion) ---- */
+  .meeting-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px;}
+  .meeting-toolbar input[type=text]{flex:1;min-width:160px;}
+  .upload-zone{border:1.5px dashed var(--border);border-radius:10px;padding:14px;text-align:center;font-size:12.5px;color:var(--sub);cursor:pointer;transition:.15s;}
+  .upload-zone:hover{border-color:var(--accent);background:var(--accent-light);}
+  .company-accordion{border:1px solid var(--border);border-radius:12px;background:#fff;margin-bottom:14px;overflow:hidden;box-shadow:var(--shadow);}
+  .company-header{padding:14px 18px;background:#fafbfd;cursor:pointer;display:flex;justify-content:space-between;align-items:center;user-select:none;transition:.15s;}
+  .company-header:hover{background:#f0f3ff;}
+  .company-title-wrap{display:flex;align-items:center;gap:10px;}
+  .company-title-wrap .c-arrow{font-size:12px;color:var(--sub);transition:transform .2s;}
+  .company-accordion.open .c-arrow{transform:rotate(90deg);}
+  .company-name{font-size:15px;font-weight:700;color:var(--text);}
+  .company-count{font-size:11px;color:var(--accent);background:var(--accent-light);padding:2px 9px;border-radius:20px;font-weight:700;}
+  .company-body{display:none;padding:14px;border-top:1px solid var(--border);background:#fbfbfd;}
+  .company-accordion.open .company-body{display:block;}
+  .meeting-group-list{display:flex;flex-direction:column;gap:10px;}
+  .meeting-card-accordion{border:1px solid var(--border);border-radius:10px;background:#fff;overflow:hidden;transition:.15s;}
+  .meeting-card-accordion:hover{border-color:var(--accent);}
+  .meeting-card-header{padding:12px 16px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:#fff;user-select:none;flex-wrap:wrap;gap:8px;}
+  .meeting-card-header:hover{background:#fafbfd;}
+  .mtitle-group{display:flex;align-items:center;gap:10px;}
+  .mtitle-group .arrow{font-size:11px;color:var(--sub);transition:transform .2s;}
+  .meeting-card-accordion.open .arrow{transform:rotate(90deg);}
+  .mtitle{font-weight:700;font-size:14px;color:var(--text);}
+  .mdate{font-size:12px;color:var(--sub);}
+  .meeting-card-body{display:none;padding:14px 16px;border-top:1px solid var(--border);background:#fafbfd;}
+  .meeting-card-accordion.open .meeting-card-body{display:block;}
+  .mcontent-box{background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;line-height:1.6;margin-top:8px;white-space:pre-wrap;color:#333;}
+  .mtags{display:flex;gap:6px;flex-wrap:wrap;}
+  .mtag{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:20px;}
+  .mtag.decision{background:#fef3e0;color:var(--amber);}
+  .mtag.action{background:#fde8e8;color:var(--red);}
+  .mtag.sched{background:#eaf1ff;color:#3a5ed6;}
+  .mtag.pending{background:#f0f1f6;color:var(--sub);}
+  .action-item-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f0f1f6;font-size:13px;flex-wrap:wrap;}
+  .action-item-row:last-child{border-bottom:none;}
+  .action-item-row .ai-text{flex:1;min-width:120px;}
+  .action-item-row.done .ai-text{text-decoration:line-through;color:var(--sub);}
+  .action-item-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;}
+  .mini-date{width:132px;font-size:11px;padding:5px 6px;}
+  .small-btn{font-size:11.5px;padding:4px 9px;border-radius:6px;border:1px solid var(--border);background:#fafbfd;color:var(--sub);white-space:nowrap;}
+  .small-btn.added{background:var(--accent-light);color:var(--accent);border-color:var(--accent);}
+  .small-btn:disabled{opacity:.5;cursor:not-allowed;}
+  .section-label{font-size:12px;font-weight:700;color:var(--sub);margin:14px 0 6px;}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>📅 나의 업무 캘린더</h1>
+    <div class="top-actions">
+      <button class="btn-ghost" id="shareLinkBtn">🔗 공유 링크 복사</button>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tab1">캘린더 · Todo</button>
+        <button class="tab-btn" data-tab="tab2">미팅록</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="connBanner"></div>
+
+  <!-- TAB 1 -->
+  <div class="tab-panel active" id="tab1">
+    <div class="card">
+      <div id="overdueWrap"></div>
+
+      <div class="todo-header">
+        <div class="title-group">
+          <h2>📝 Same 이번주 할 일 (월~금)</h2>
+          <span class="range" id="todoRangeLabel_same"></span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-track"><div class="progress-fill" id="progressFill_same" style="width:0%"></div></div>
+          <span class="progress-text" id="progressText_same">0/0 (0%)</span>
+        </div>
+      </div>
+      <div class="todo-add-form">
+        <input type="text" id="todoInput_same" placeholder="Same의 할 일을 입력하세요">
+        <input type="date" id="todoDate_same">
+        <select id="todoPriority_same">
+          <option value="high">높음</option>
+          <option value="mid" selected>중간</option>
+          <option value="low">낮음</option>
+        </select>
+        <button class="btn-primary" id="addTodoBtn_same">추가</button>
+      </div>
+      <div class="todo-week-wrap" id="todoWeekWrap_same"></div>
+
+      <div class="section-label" style="margin-top:14px;">📌 Same 상시 리마인더 (이번주와 무관하게 항상 표시)</div>
+      <div class="todo-add-form">
+        <input type="text" id="pinnedInput_same" placeholder="항상 기억해야 할 일을 입력하세요">
+        <button class="btn-primary" id="addPinnedBtn_same">추가</button>
+      </div>
+      <div class="todo-list" id="pinnedList_same"></div>
+
+      <hr style="border:none;border-top:1px dashed var(--border);margin:22px 0;">
+
+      <div class="todo-header">
+        <div class="title-group">
+          <h2>📝 Cindy 이번주 할 일 (월~금)</h2>
+          <span class="range" id="todoRangeLabel_cindy"></span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-track"><div class="progress-fill" id="progressFill_cindy" style="width:0%"></div></div>
+          <span class="progress-text" id="progressText_cindy">0/0 (0%)</span>
+        </div>
+      </div>
+      <div class="todo-add-form">
+        <input type="text" id="todoInput_cindy" placeholder="Cindy의 할 일을 입력하세요">
+        <input type="date" id="todoDate_cindy">
+        <select id="todoPriority_cindy">
+          <option value="high">높음</option>
+          <option value="mid" selected>중간</option>
+          <option value="low">낮음</option>
+        </select>
+        <button class="btn-primary" id="addTodoBtn_cindy">추가</button>
+      </div>
+      <div class="todo-week-wrap" id="todoWeekWrap_cindy"></div>
+
+      <div class="section-label" style="margin-top:14px;">📌 Cindy 상시 리마인더 (이번주와 무관하게 항상 표시)</div>
+      <div class="todo-add-form">
+        <input type="text" id="pinnedInput_cindy" placeholder="항상 기억해야 할 일을 입력하세요">
+        <button class="btn-primary" id="addPinnedBtn_cindy">추가</button>
+      </div>
+      <div class="todo-list" id="pinnedList_cindy"></div>
+
+      <button class="toggle-more" id="toggleMoreTodos" style="display:none;"></button>
+      <div id="moreTodosWrap" style="display:none;">
+        <div class="section-label">마감일 없음 / 이번주 이후 (Same + Cindy 공통)</div>
+        <div class="todo-list" id="extraTodoList"></div>
+      </div>
+    </div>
+    <div class="card cal-card">
+      <div class="cal-nav">
+        <div class="month-label" id="monthLabel"></div>
+        <div class="cal-nav-btns">
+          <button class="btn-ghost" id="prevMonthBtn">◀ 이전</button>
+          <button class="btn-ghost" id="todayBtn">오늘</button>
+          <button class="btn-ghost" id="nextMonthBtn">다음 ▶</button>
+          <button class="btn-primary" id="addEventBtn">+ 일정 추가</button>
+        </div>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="legend">
+        <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="toggleSameEvents" checked style="width:auto;">Same 일정</label>
+        <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="toggleCindyEvents" checked style="width:auto;">Cindy 일정</label>
+        <span><i class="dot" style="background:#3a5ed6"></i>미팅</span>
+        <span><i class="dot" style="background:var(--green)"></i>업무</span>
+        <span><i class="dot" style="background:var(--purple)"></i>개인</span>
+        <span><i class="dot" style="background:var(--gray)"></i>기타</span>
+        <span><i class="dot" style="background:#a9720c"></i>Todo 마감</span>
+        <span><i class="dot" style="background:var(--red)"></i>액션 플랜</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2 -->
+  <div class="tab-panel" id="tab2">
+    <div class="card">
+      <div class="meeting-toolbar">
+        <input type="text" id="meetingSearch" placeholder="업체·제품·제목·참석자·내용 검색">
+        <button class="btn-ghost" id="newMeetingBtn">+ 새 미팅록 작성</button>
+        <label class="btn-ghost" for="fileUploadInput" style="cursor:pointer;">📎 파일 업로드 (txt, docx, pdf)</label>
+        <input type="file" id="fileUploadInput" accept=".txt,.docx,.pdf" style="display:none;">
+      </div>
+      <div class="upload-zone" id="dropZone">txt, docx, pdf 파일을 여기로 드래그하거나 클릭해서 업로드하세요 — 업로드 즉시 Claude가 결정사항·액션아이템·일정을 자동으로 정리합니다</div>
+    </div>
+    <div class="card">
+      <h2>미팅록 (업체/제품별, <span id="meetingCount">0</span>건)</h2>
+      <div class="meeting-list" id="meetingList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Event Modal -->
+<div class="modal-overlay" id="eventModalOverlay">
+  <div class="modal">
+    <h3 id="eventModalTitle">일정</h3>
+    <div id="dayEventList" class="day-event-list"></div>
+    <div class="section-label">새 일정 추가</div>
+    <div class="field"><label>제목</label><input type="text" id="evTitle" placeholder="일정 제목"></div>
+    <div class="row2">
+      <div class="field"><label>날짜</label><input type="date" id="evDate"></div>
+      <div class="field"><label>시간</label><input type="time" id="evTime"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>카테고리</label>
+        <select id="evCategory"><option value="미팅">미팅</option><option value="업무">업무</option><option value="개인">개인</option><option value="기타">기타</option></select>
+      </div>
+      <div class="field"><label>장소</label><input type="text" id="evLocation" placeholder="선택"></div>
+    </div>
+    <div class="field"><label>담당자</label>
+      <select id="evOwner"><option value="">공통 (Same+Cindy)</option><option value="same">Same</option><option value="cindy">Cindy</option></select>
+    </div>
+    <div class="field"><label>메모</label><textarea id="evMemo" placeholder="선택"></textarea></div>
+    <div class="field">
+      <label><input type="checkbox" id="evRepeat" style="width:auto;margin-right:6px;">매주 반복 (8회)</label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="closeEventModal">닫기</button>
+      <button class="btn-primary" id="saveEventBtn">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- Meeting Modal -->
+<div class="modal-overlay" id="meetingModalOverlay">
+  <div class="modal wide">
+    <h3 id="meetingModalTitle">미팅록</h3>
+    <div class="row2">
+      <div class="field"><label>날짜</label><input type="date" id="mtDate"></div>
+      <div class="field"><label>업체 / 제품명</label><input type="text" id="mtCompany" placeholder="예) 네오플램, 구강세정기"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>제목</label><input type="text" id="mtTitle" placeholder="미팅 제목"></div>
+      <div class="field"><label>참석자</label><input type="text" id="mtAttendees" placeholder="쉼표로 구분"></div>
+    </div>
+    <div class="field">
+      <div class="raw-field-row"><label>원문 / 업로드 내용</label>
+        <button class="btn-magic" id="mtAutoParseBtn" type="button">🪄 AI로 자동 정리</button>
+      </div>
+      <div class="hint-text">Claude API가 본문을 읽고 결정사항·액션아이템(기한 포함)·일정을 추출해서 아래 목록에 채워줍니다. 다시 정리하면 기존 자동 추출 항목은 새 결과로 교체됩니다 (직접 추가한 항목은 유지).</div>
+      <div class="parse-status-line" id="parseStatusLine" style="display:none;"></div>
+      <textarea id="mtRaw" style="min-height:110px;" placeholder="미팅 본문 내용을 붙여넣으세요"></textarea>
+    </div>
+    <div class="field"><label>안건</label><textarea id="mtAgenda" placeholder="선택"></textarea></div>
+
+    <div class="section-label">📌 결정 사항</div>
+    <div id="decisionList" class="todo-list"></div>
+    <div class="quick-add-wrap"><button class="quick-add-btn" id="addDecisionBtn" type="button">+ 결정사항 추가</button></div>
+
+    <div class="section-label">⚡ 액션 아이템 (체크 시 완료 / 기한 설정 시 캘린더에 자동 표시)</div>
+    <div id="aiList"></div>
+    <div class="quick-add-wrap"><button class="quick-add-btn" id="addActionBtn" type="button">+ 액션 아이템 추가</button></div>
+
+    <div class="section-label">📅 스케줄 / 일정</div>
+    <div id="schList"></div>
+    <div class="quick-add-wrap"><button class="quick-add-btn" id="addScheduleBtn" type="button">+ 일정 추가</button></div>
+
+    <div class="modal-actions">
+      <button class="btn-ghost" id="deleteMeetingBtn" style="color:var(--red);">삭제</button>
+      <button class="btn-ghost" id="closeMeetingModal">닫기</button>
+      <button class="btn-primary" id="saveMeetingBtn">헤더 정보 저장</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ==========================================================================
+  // ⚠️ 설정: 아래 두 값을 본인의 Supabase 프로젝트 값으로 교체하세요.
+  //    Supabase 대시보드 > Project Settings > API 에서 확인 가능합니다.
+  //    (anon public key는 브라우저에 노출되어도 되는 키입니다. RLS로 보호됩니다.)
+  // ==========================================================================
+  const SUPABASE_URL = "https://jhkfecpywlxhjlhhcjmi.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_U0-P1o0UlgxZlOVM07pdHg_StWxFtYY";
+  const PARSE_FUNCTION_NAME = "parse-meeting";
+
+  const NOT_CONFIGURED = SUPABASE_URL.includes("YOUR-PROJECT") || SUPABASE_ANON_KEY.includes("YOUR-ANON");
+
+  const connBanner = document.getElementById("connBanner");
+  if(NOT_CONFIGURED){
+    connBanner.innerHTML = `<div class="conn-banner error">⚠️ Supabase 설정이 필요합니다. 이 파일 &lt;script&gt; 맨 위의 <code>SUPABASE_URL</code>, <code>SUPABASE_ANON_KEY</code> 값을 본인의 Supabase 프로젝트 값으로 바꿔주세요. (supabase_schema.sql 실행 + parse-meeting 함수 배포가 먼저 필요합니다)</div>`;
+  }
+
+  const { createClient } = window.supabase;
+  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const todayStr = () => fmtDate(new Date());
+  function fmtDate(d){
+    const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,"0"), day=String(d.getDate()).padStart(2,"0");
+    return `${y}-${m}-${day}`;
+  }
+  function addDays(dateStr, n){
+    const d = new Date(dateStr+"T00:00:00");
+    d.setDate(d.getDate()+n);
+    return fmtDate(d);
+  }
+  function getMonday(dateStr){
+    const d = new Date(dateStr+"T00:00:00");
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    d.setDate(diff);
+    return fmtDate(d);
+  }
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+
+  // ==========================================================================
+  // WORKSPACE (공유 링크) 처리
+  // ==========================================================================
+  let WORKSPACE_ID = null;
+
+  function getWorkspaceIdFromUrl(){
+    return new URLSearchParams(location.search).get("ws");
+  }
+  function setWorkspaceIdInUrl(id){
+    const url = new URL(location.href);
+    url.searchParams.set("ws", id);
+    history.replaceState(null, "", url.toString());
+  }
+  async function ensureWorkspace(){
+    const fromUrl = getWorkspaceIdFromUrl();
+    if(fromUrl) return fromUrl;
+    const { data, error } = await sb.from("workspaces").insert({}).select().single();
+    if(error) throw new Error("워크스페이스 생성 실패: " + error.message);
+    setWorkspaceIdInUrl(data.id);
+    return data.id;
+  }
+
+  document.getElementById("shareLinkBtn").addEventListener("click", async ()=>{
+    try{
+      await navigator.clipboard.writeText(location.href);
+      alert("공유 링크가 복사되었습니다. 이 링크를 받은 사람은 로그인 없이 바로 같이 편집할 수 있어요.");
+    }catch(e){
+      prompt("아래 링크를 복사해서 공유하세요:", location.href);
+    }
+  });
+
+  // ==========================================================================
+  // STATE (정규화된 테이블을 그대로 반영하는 로컬 캐시)
+  // ==========================================================================
+  const state = { events:[], todos:[], meetings:[], decisions:[], actionItems:[], scheduleItems:[] };
+
+  function localUpsert(key, row){
+    const arr = state[key];
+    const idx = arr.findIndex(x=>x.id===row.id);
+    if(idx>=0) arr[idx] = row; else arr.push(row);
+  }
+  function localRemove(key, id){
+    state[key] = state[key].filter(x=>x.id!==id);
+  }
+
+  async function dbInsert(table, row){
+    const { data, error } = await sb.from(table).insert(row).select().single();
+    if(error){ console.error(error); alert(`저장 오류 (${table}): ${error.message}`); throw error; }
+    return data;
+  }
+  async function dbUpdate(table, id, patch){
+    const { data, error } = await sb.from(table).update(patch).eq("id", id).select().single();
+    if(error){ console.error(error); alert(`수정 오류 (${table}): ${error.message}`); throw error; }
+    return data;
+  }
+  async function dbDelete(table, id){
+    const { error } = await sb.from(table).delete().eq("id", id);
+    if(error){ console.error(error); alert(`삭제 오류 (${table}): ${error.message}`); throw error; }
+  }
+
+  async function loadAllData(){
+    const filters = (q)=> q.eq("workspace_id", WORKSPACE_ID);
+    const [ev, td, mt, dc, ai, sc] = await Promise.all([
+      filters(sb.from("events").select("*")),
+      filters(sb.from("todos").select("*")),
+      filters(sb.from("meetings").select("*")),
+      filters(sb.from("meeting_decisions").select("*")),
+      filters(sb.from("meeting_action_items").select("*")),
+      filters(sb.from("meeting_schedule_items").select("*")),
+    ]);
+    [["events",ev],["todos",td],["meetings",mt],["decisions",dc],["actionItems",ai],["scheduleItems",sc]].forEach(([key,res])=>{
+      if(res.error){ console.error(key, res.error); connBanner.innerHTML = `<div class="conn-banner error">⚠️ 데이터 로드 실패 (${key}): ${escapeHtml(res.error.message)}. supabase_schema.sql을 먼저 실행했는지 확인해주세요.</div>`; }
+      state[key] = res.data || [];
+    });
+  }
+
+  function subscribeRealtime(){
+    const channel = sb.channel("workspace-"+WORKSPACE_ID);
+    const tableMap = [
+      ["events","events"], ["todos","todos"], ["meetings","meetings"],
+      ["meeting_decisions","decisions"], ["meeting_action_items","actionItems"], ["meeting_schedule_items","scheduleItems"],
+    ];
+    tableMap.forEach(([table, key])=>{
+      channel.on("postgres_changes",
+        { event:"*", schema:"public", table, filter:`workspace_id=eq.${WORKSPACE_ID}` },
+        (payload)=>{
+          if(payload.eventType === "DELETE") localRemove(key, payload.old.id);
+          else localUpsert(key, payload.new);
+          renderAll();
+        }
+      );
+    });
+    channel.subscribe((status)=>{
+      if(status === "SUBSCRIBED" && !NOT_CONFIGURED) connBanner.innerHTML = "";
+      if(status === "CHANNEL_ERROR") connBanner.innerHTML = `<div class="conn-banner error">⚠️ 실시간 연결에 실패했습니다. 새로고침 해보거나 Supabase 설정을 확인해주세요.</div>`;
+    });
+  }
+
+  function renderAll(){
+    renderTodoPanel();
+    renderCalendar();
+    renderMeetingList();
+    if(meetingModalOverlay.classList.contains("open") && editingMeetingId){
+      renderMeetingModalSubLists();
+      updateParseStatusLine();
+    }
+  }
+
+  // ---------- Tabs ----------
+  document.querySelectorAll(".tab-btn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p=>p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  // ==========================================================================
+  // TODO + 액션아이템 통합 뷰 (Same / Cindy 2인 분리)
+  // ==========================================================================
+  const OWNERS = ["same","cindy"];
+  const OWNER_LABEL = { same: "Same", cindy: "Cindy" };
+
+  function getAllTodosAndActionItems(){
+    const list = state.todos.map(t=>({ ...t, dueDate: t.due_date, isActionItem:false }));
+    state.actionItems.forEach(ai=>{
+      if(!ai.due_date) return;
+      const meeting = state.meetings.find(m=>m.id===ai.meeting_id);
+      list.push({
+        id: `action_${ai.id}`,
+        text: `[${meeting ? meeting.company : "미팅"}] ${ai.content}`,
+        dueDate: ai.due_date,
+        priority: "action",
+        done: !!ai.done,
+        isActionItem: true,
+        actionItemId: ai.id,
+        meetingId: ai.meeting_id,
+      });
+    });
+    return list;
+  }
+
+  const overdueWrap = document.getElementById("overdueWrap");
+  const extraTodoList = document.getElementById("extraTodoList");
+  const toggleMoreBtn = document.getElementById("toggleMoreTodos");
+  const moreTodosWrap = document.getElementById("moreTodosWrap");
+  let showExtraTodos = false;
+
+  function priorityBadge(p){
+    if(p === "action") return `<span class="badge action-tag">액션플랜</span>`;
+    const map = {high:["높음","high"], mid:["중간","mid"], low:["낮음","low"]};
+    const [label,cls] = map[p] || map.mid;
+    return `<span class="badge ${cls}">${label}</span>`;
+  }
+  function ownerBadge(td){
+    if(td.isActionItem || !td.owner) return "";
+    return `<span class="badge" style="background:var(--accent-light);color:var(--accent);">${escapeHtml(OWNER_LABEL[td.owner]||td.owner)}</span>`;
+  }
+
+  async function toggleDone(td, checked){
+    if(td.isActionItem){
+      await dbUpdate("meeting_action_items", td.actionItemId, { done: checked });
+      localUpsert("actionItems", { ...state.actionItems.find(a=>a.id===td.actionItemId), done: checked });
+    } else {
+      await dbUpdate("todos", td.id, { done: checked });
+      localUpsert("todos", { ...state.todos.find(t=>t.id===td.id), done: checked });
+    }
+    renderAll();
+  }
+  async function deleteTodoOrAction(td){
+    if(td.isActionItem){
+      alert("미팅록 내 액션 아이템은 미팅록 수정 화면에서 삭제해주세요.");
+      return;
+    }
+    await dbDelete("todos", td.id);
+    localRemove("todos", td.id);
+    renderAll();
+  }
+
+  function renderTodoItem(td, t){
+    const row = document.createElement("div");
+    const overdue = td.dueDate && td.dueDate < t && !td.done;
+    row.className = "todo-item" + (td.done ? " done":"") + (overdue ? " overdue":"");
+    row.innerHTML = `
+      <input type="checkbox" ${td.done?"checked":""}>
+      <span class="todo-text">${escapeHtml(td.text)}</span>
+      ${ownerBadge(td)}
+      ${overdue?'<span class="badge overdue">지연</span>':""}
+      ${priorityBadge(td.priority)}
+      <span class="todo-meta">${td.dueDate?td.dueDate:"마감일 없음"}</span>
+      <button class="btn-icon" title="삭제">✕</button>
+    `;
+    row.querySelector("input[type=checkbox]").addEventListener("change", (e)=> toggleDone(td, e.target.checked));
+    row.querySelector(".btn-icon").addEventListener("click", ()=> deleteTodoOrAction(td));
+    return row;
+  }
+
+  function buildDayCol(dateStr, t, ownerKey){
+    const allItems = getAllTodosAndActionItems();
+    const order = {high:0, action:1, mid:2, low:3};
+    const items = allItems.filter(td=>td.dueDate===dateStr && !td.pinned && (td.isActionItem || td.owner===ownerKey))
+      .sort((a,b)=> (a.done - b.done) || (order[a.priority]-order[b.priority]));
+    const col = document.createElement("div");
+    col.className = "todo-day-col" + (dateStr===t ? " today":"");
+    const dnum = new Date(dateStr+"T00:00:00").getDate();
+    const doneCount = items.filter(i=>i.done).length;
+    col.innerHTML = `<div class="dcol-head"><span>${dnum}일${dateStr===t?' (오늘)':''}</span><span>${items.length?doneCount+"/"+items.length:""}</span></div><div class="todo-day-items"></div>`;
+    const itemsWrap = col.querySelector(".todo-day-items");
+    if(items.length===0){
+      itemsWrap.innerHTML = `<div style="font-size:11px;color:#c7c9d3;text-align:center;padding-top:20px;">할 일 없음</div>`;
+    }
+    items.forEach(td=>{
+      const row = document.createElement("div");
+      row.className = "todo-mini" + (td.done?" done":"");
+      row.innerHTML = `<input type="checkbox" ${td.done?"checked":""}><span class="pr-dot ${td.priority}"></span><span class="mt-text">${escapeHtml(td.text)}</span><button class="mt-del">✕</button>`;
+      row.querySelector("input").addEventListener("change", e=> toggleDone(td, e.target.checked));
+      row.querySelector(".mt-del").addEventListener("click", ()=> deleteTodoOrAction(td));
+      if(!td.isActionItem){
+        row.draggable = true;
+        row.title = "드래그해서 다른 요일로 이동";
+        row.addEventListener("dragstart", e=>{
+          e.dataTransfer.setData("text/plain", td.id);
+          e.dataTransfer.effectAllowed = "move";
+          row.classList.add("dragging");
+        });
+        row.addEventListener("dragend", ()=> row.classList.remove("dragging"));
+      }
+      itemsWrap.appendChild(row);
+    });
+    const quickAddWrap = document.createElement("div");
+    quickAddWrap.className = "quick-add-wrap";
+    quickAddWrap.innerHTML = `<button class="quick-add-btn" type="button">+ 추가</button>`;
+    col.appendChild(quickAddWrap);
+    function openQuickAdd(){
+      quickAddWrap.innerHTML = `<input type="text" class="quick-add-input" placeholder="입력 후 Enter">`;
+      const inp = quickAddWrap.querySelector(".quick-add-input");
+      inp.focus();
+      let committed = false;
+      async function commit(){
+        if(committed) return;
+        const text = inp.value.trim();
+        if(text){
+          committed = true;
+          const row = await dbInsert("todos", { workspace_id: WORKSPACE_ID, text, due_date: dateStr, priority:"mid", done:false, owner: ownerKey });
+          localUpsert("todos", row);
+          renderAll();
+        }
+      }
+      inp.addEventListener("keydown", e=>{
+        if(e.key==="Enter"){ commit(); }
+        else if(e.key==="Escape"){ committed = true; renderTodoPanel(); }
+      });
+      inp.addEventListener("blur", ()=>{
+        setTimeout(()=>{ if(!committed) renderTodoPanel(); }, 120);
+      });
+    }
+    quickAddWrap.querySelector(".quick-add-btn").addEventListener("click", (e)=>{ e.stopPropagation(); openQuickAdd(); });
+    col.addEventListener("click", (e)=>{
+      if(e.target.closest(".todo-mini")) return;
+      if(e.target.closest(".quick-add-wrap")) return;
+      openQuickAdd();
+    });
+    col.addEventListener("dragover", e=>{
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      col.classList.add("drag-over");
+    });
+    col.addEventListener("dragleave", ()=> col.classList.remove("drag-over"));
+    col.addEventListener("drop", async e=>{
+      e.preventDefault();
+      col.classList.remove("drag-over");
+      const todoId = e.dataTransfer.getData("text/plain");
+      if(!todoId) return;
+      const todo = state.todos.find(x=>x.id===todoId);
+      if(!todo || todo.pinned) return;
+      if(todo.due_date === dateStr) return;
+      await dbUpdate("todos", todoId, { due_date: dateStr });
+      localUpsert("todos", { ...todo, due_date: dateStr });
+      renderAll();
+    });
+    return col;
+  }
+
+  function renderWeekGrid(ownerKey, mon, fri, t, allItems){
+    const rangeLabelEl = document.getElementById(`todoRangeLabel_${ownerKey}`);
+    const progressFillEl = document.getElementById(`progressFill_${ownerKey}`);
+    const progressTextEl = document.getElementById(`progressText_${ownerKey}`);
+    const weekWrapEl = document.getElementById(`todoWeekWrap_${ownerKey}`);
+
+    rangeLabelEl.textContent = `${mon} ~ ${fri} (평일)`;
+
+    const relevant = allItems.filter(td => !td.pinned && (td.isActionItem || td.owner === ownerKey));
+    const inWindow = relevant.filter(td => td.dueDate && td.dueDate >= mon && td.dueDate <= fri);
+    const overdue = relevant.filter(td => td.dueDate && td.dueDate < mon && !td.done);
+    const progressSet = [...inWindow, ...overdue];
+    const total = progressSet.length;
+    const done = progressSet.filter(td=>td.done).length;
+    const pct = total ? Math.round(done/total*100) : 0;
+    progressFillEl.style.width = pct+"%";
+    progressTextEl.textContent = `${done}/${total} (${pct}%)`;
+
+    weekWrapEl.innerHTML = "";
+    const headerRow = document.createElement("div");
+    headerRow.className = "todo-week-row header-row";
+    ["월","화","수","목","금"].forEach(d=>{
+      const h = document.createElement("div"); h.className="glabel"; h.textContent=d;
+      headerRow.appendChild(h);
+    });
+    weekWrapEl.appendChild(headerRow);
+    const row = document.createElement("div");
+    row.className = "todo-week-row";
+    for(let i=0;i<5;i++) row.appendChild(buildDayCol(addDays(mon, i), t, ownerKey));
+    weekWrapEl.appendChild(row);
+  }
+
+  function renderTodoPanel(){
+    const t = todayStr();
+    const mon = getMonday(t);
+    const fri = addDays(mon, 4);
+    const allItems = getAllTodosAndActionItems();
+
+    // 지연 항목은 Same+Cindy+액션아이템 통합해서 한 번만 보여줌 (상시 리마인더는 제외)
+    const overdueAll = allItems.filter(td => !td.pinned && td.dueDate && td.dueDate < mon && !td.done);
+    overdueWrap.innerHTML = "";
+    if(overdueAll.length){
+      const box = document.createElement("div");
+      box.className = "overdue-box";
+      box.innerHTML = `<div class="glabel">⚠ 지연된 할 일 / 액션플랜 ${overdueAll.length}건</div>`;
+      const listEl = document.createElement("div");
+      listEl.className = "todo-list";
+      overdueAll.sort((a,b)=> (a.dueDate||"").localeCompare(b.dueDate||"")).forEach(td=> listEl.appendChild(renderTodoItem(td, t)));
+      box.appendChild(listEl);
+      overdueWrap.appendChild(box);
+    }
+
+    OWNERS.forEach(ownerKey => { renderWeekGrid(ownerKey, mon, fri, t, allItems); renderPinnedList(ownerKey); });
+
+    const inWindowAll = allItems.filter(td => !td.pinned && td.dueDate && td.dueDate >= mon && td.dueDate <= fri);
+    const inWindowIds = new Set(inWindowAll.map(x=>x.id));
+    const overdueIds = new Set(overdueAll.map(x=>x.id));
+    const extras = allItems.filter(td => !td.pinned && !inWindowIds.has(td.id) && !overdueIds.has(td.id));
+    extraTodoList.innerHTML = "";
+    if(extras.length === 0){
+      extraTodoList.innerHTML = `<div class="empty-hint">없음</div>`;
+    } else {
+      extras.sort((a,b)=> (a.dueDate||"9999").localeCompare(b.dueDate||"9999"));
+      extras.forEach(td=> extraTodoList.appendChild(renderTodoItem(td, t)));
+    }
+    toggleMoreBtn.style.display = extras.length ? "block" : "none";
+    toggleMoreBtn.textContent = showExtraTodos ? "▲ 접기" : `▼ 그 외 할 일 ${extras.length}개 보기`;
+    moreTodosWrap.style.display = showExtraTodos ? "block" : "none";
+  }
+  toggleMoreBtn.addEventListener("click", ()=>{ showExtraTodos = !showExtraTodos; renderTodoPanel(); });
+
+  function wireAddTodoForm(ownerKey){
+    const input = document.getElementById(`todoInput_${ownerKey}`);
+    const dateInput = document.getElementById(`todoDate_${ownerKey}`);
+    const prioritySel = document.getElementById(`todoPriority_${ownerKey}`);
+    const btn = document.getElementById(`addTodoBtn_${ownerKey}`);
+    async function submit(){
+      const text = input.value.trim();
+      if(!text) return;
+      const row = await dbInsert("todos", { workspace_id: WORKSPACE_ID, text, due_date: dateInput.value || null, priority: prioritySel.value, done:false, owner: ownerKey });
+      localUpsert("todos", row);
+      input.value=""; dateInput.value="";
+      renderAll();
+    }
+    btn.addEventListener("click", submit);
+    input.addEventListener("keydown", e=>{ if(e.key==="Enter") submit(); });
+  }
+  OWNERS.forEach(wireAddTodoForm);
+
+  // ------------------------------------------------------------------------
+  // 상시 리마인더 (이번주와 무관하게 항상 표시되는 todos.pinned=true 항목)
+  // ------------------------------------------------------------------------
+  function renderPinnedList(ownerKey){
+    const wrap = document.getElementById(`pinnedList_${ownerKey}`);
+    if(!wrap) return;
+    const t = todayStr();
+    const items = state.todos
+      .filter(td => td.owner === ownerKey && td.pinned)
+      .sort((a,b)=> (a.done - b.done) || (a.text||"").localeCompare(b.text||""));
+    wrap.innerHTML = "";
+    if(items.length === 0){
+      wrap.innerHTML = `<div class="empty-hint">없음</div>`;
+      return;
+    }
+    items.forEach(td=> wrap.appendChild(renderTodoItem({ ...td, dueDate: td.due_date, isActionItem:false }, t)));
+  }
+
+  function wirePinnedAddForm(ownerKey){
+    const input = document.getElementById(`pinnedInput_${ownerKey}`);
+    const btn = document.getElementById(`addPinnedBtn_${ownerKey}`);
+    if(!input || !btn) return;
+    async function submit(){
+      const text = input.value.trim();
+      if(!text) return;
+      const row = await dbInsert("todos", { workspace_id: WORKSPACE_ID, text, due_date:null, priority:"mid", done:false, owner: ownerKey, pinned:true });
+      localUpsert("todos", row);
+      input.value = "";
+      renderAll();
+    }
+    btn.addEventListener("click", submit);
+    input.addEventListener("keydown", e=>{ if(e.key==="Enter") submit(); });
+  }
+  OWNERS.forEach(wirePinnedAddForm);
+
+  // ==========================================================================
+  // CALENDAR
+  // ==========================================================================
+  const calGrid = document.getElementById("calGrid");
+  const monthLabel = document.getElementById("monthLabel");
+  const CATEGORY_CLASS = {"미팅":"meeting","업무":"업무","개인":"개인","기타":"기타"};
+  let currentMonth = new Date(); currentMonth.setDate(1);
+  let selectedDayStr = todayStr();
+  const calendarOwnerVisible = { same: true, cindy: true };
+
+  function renderCalendar(){
+    monthLabel.textContent = `${currentMonth.getFullYear()}년 ${currentMonth.getMonth()+1}월`;
+    calGrid.innerHTML = "";
+    ["일","월","화","수","목","금","토"].forEach(d=>{
+      const el = document.createElement("div");
+      el.className="cal-dow"; el.textContent=d;
+      calGrid.appendChild(el);
+    });
+    const year = currentMonth.getFullYear(), month = currentMonth.getMonth();
+    const firstDow = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month+1, 0).getDate();
+    const daysInPrevMonth = new Date(year, month, 0).getDate();
+    const t = todayStr();
+    const cells = [];
+    for(let i=firstDow-1;i>=0;i--) cells.push({day:daysInPrevMonth-i, other:true, dateStr: fmtDate(new Date(year, month-1, daysInPrevMonth-i))});
+    for(let d=1;d<=daysInMonth;d++) cells.push({day:d, other:false, dateStr: fmtDate(new Date(year, month, d))});
+    const remain = 42 - cells.length;
+    for(let d=1; d<=remain; d++) cells.push({day:d, other:true, dateStr: fmtDate(new Date(year, month+1, d))});
+    const allTodosAndActions = getAllTodosAndActionItems();
+    cells.forEach(c=>{
+      const cell = document.createElement("div");
+      cell.className = "cal-cell" + (c.other?" other-month":"") + (c.dateStr===t?" today":"");
+      const dayEvents = state.events.filter(e=>e.event_date===c.dateStr && (!e.owner || calendarOwnerVisible[e.owner]));
+      const dayTodos = allTodosAndActions.filter(td=>td.dueDate===c.dateStr && !td.pinned);
+      let dotsHtml = "";
+      dayEvents.slice(0,3).forEach(e=>{
+        const ownerPrefix = e.owner ? `[${OWNER_LABEL[e.owner]}] ` : "";
+        dotsHtml += `<span class="cal-dot ${CATEGORY_CLASS[e.category]||''}">${e.event_time?e.event_time.slice(0,5)+" ":""}${ownerPrefix}${escapeHtml(e.title)}</span>`;
+      });
+      dayTodos.slice(0, Math.max(0,3-dayEvents.length)).forEach(td=>{
+        const cls = td.isActionItem ? "action-dot" : "todo-dot";
+        dotsHtml += `<span class="cal-dot ${cls}">${td.done?'✓ ':'⚡ '}${escapeHtml(td.text)}</span>`;
+      });
+      if(dayEvents.length+dayTodos.length > 3){
+        dotsHtml += `<span class="cal-dot">+${dayEvents.length+dayTodos.length-3}</span>`;
+      }
+      cell.innerHTML = `<div class="cal-daynum">${c.day}</div><div class="cal-dots">${dotsHtml}</div>`;
+      cell.addEventListener("click", ()=> openEventModal(c.dateStr));
+      calGrid.appendChild(cell);
+    });
+  }
+  document.getElementById("prevMonthBtn").addEventListener("click", ()=>{ currentMonth.setMonth(currentMonth.getMonth()-1); renderCalendar(); });
+  document.getElementById("nextMonthBtn").addEventListener("click", ()=>{ currentMonth.setMonth(currentMonth.getMonth()+1); renderCalendar(); });
+  document.getElementById("todayBtn").addEventListener("click", ()=>{ currentMonth = new Date(); currentMonth.setDate(1); renderCalendar(); });
+  document.getElementById("addEventBtn").addEventListener("click", ()=> openEventModal(selectedDayStr));
+  document.getElementById("toggleSameEvents").addEventListener("change", e=>{ calendarOwnerVisible.same = e.target.checked; renderCalendar(); });
+  document.getElementById("toggleCindyEvents").addEventListener("change", e=>{ calendarOwnerVisible.cindy = e.target.checked; renderCalendar(); });
+
+  const eventModalOverlay = document.getElementById("eventModalOverlay");
+  function openEventModal(dateStr){
+    selectedDayStr = dateStr;
+    document.getElementById("eventModalTitle").textContent = `${dateStr} 일정`;
+    document.getElementById("evDate").value = dateStr;
+    document.getElementById("evTitle").value = "";
+    document.getElementById("evTime").value = "";
+    document.getElementById("evLocation").value = "";
+    document.getElementById("evMemo").value = "";
+    document.getElementById("evCategory").value = "미팅";
+    document.getElementById("evOwner").value = "";
+    document.getElementById("evRepeat").checked = false;
+    renderDayEventList(dateStr);
+    eventModalOverlay.classList.add("open");
+  }
+  function renderDayEventList(dateStr){
+    const wrap = document.getElementById("dayEventList");
+    const evs = state.events.filter(e=>e.event_date===dateStr).sort((a,b)=>(a.event_time||"").localeCompare(b.event_time||""));
+    if(evs.length===0){ wrap.innerHTML = `<div class="empty-hint">등록된 일정이 없습니다</div>`; return; }
+    wrap.innerHTML = "";
+    evs.forEach(e=>{
+      const row = document.createElement("div");
+      row.className="day-event-item";
+      row.innerHTML = `
+        <div>
+          <span class="ev-cat cal-dot ${CATEGORY_CLASS[e.category]||''}">${e.category}</span>
+          ${e.owner ? `<span class="badge" style="background:var(--accent-light);color:var(--accent);">${escapeHtml(OWNER_LABEL[e.owner]||e.owner)}</span>` : ""}
+          <div class="ev-title">${e.event_time?e.event_time.slice(0,5)+" · ":""}${escapeHtml(e.title)}</div>
+          <div class="ev-detail">${[e.location, e.memo].filter(Boolean).map(escapeHtml).join(" · ")}</div>
+        </div>
+        <button class="btn-icon">✕</button>
+      `;
+      row.querySelector(".btn-icon").addEventListener("click", async ()=>{
+        await dbDelete("events", e.id);
+        localRemove("events", e.id);
+        renderDayEventList(dateStr); renderCalendar();
+      });
+      wrap.appendChild(row);
+    });
+  }
+  document.getElementById("closeEventModal").addEventListener("click", ()=> eventModalOverlay.classList.remove("open"));
+  eventModalOverlay.addEventListener("click", e=>{ if(e.target===eventModalOverlay) eventModalOverlay.classList.remove("open"); });
+
+  document.getElementById("saveEventBtn").addEventListener("click", async ()=>{
+    const title = document.getElementById("evTitle").value.trim();
+    if(!title){ alert("제목을 입력해주세요"); return; }
+    const date = document.getElementById("evDate").value || selectedDayStr;
+    const base = {
+      workspace_id: WORKSPACE_ID,
+      title,
+      time: document.getElementById("evTime").value || null,
+      category: document.getElementById("evCategory").value,
+      location: document.getElementById("evLocation").value.trim() || null,
+      memo: document.getElementById("evMemo").value.trim() || null,
+      owner: document.getElementById("evOwner").value || null,
+    };
+    const repeat = document.getElementById("evRepeat").checked;
+    const count = repeat ? 8 : 1;
+    const repeatGroupId = repeat ? crypto.randomUUID() : null;
+    for(let i=0;i<count;i++){
+      const row = await dbInsert("events", {
+        workspace_id: base.workspace_id, title: base.title, event_date: addDays(date, i*7),
+        event_time: base.time, category: base.category, location: base.location, memo: base.memo,
+        owner: base.owner,
+        repeat_group_id: repeatGroupId,
+      });
+      localUpsert("events", row);
+    }
+    document.getElementById("evTitle").value=""; document.getElementById("evTime").value="";
+    document.getElementById("evLocation").value=""; document.getElementById("evMemo").value="";
+    document.getElementById("evOwner").value="";
+    document.getElementById("evRepeat").checked=false;
+    renderDayEventList(selectedDayStr); renderCalendar();
+  });
+
+  // ==========================================================================
+  // 파일명/텍스트에서 날짜 블록 분할 (규칙 기반, 클라이언트에서 처리 - AI 호출 전 전처리)
+  // - 한 파일 = 한 업체(호출부에서 defaultCompany를 모든 블록에 동일 적용)
+  // - 줄 맨 앞의 날짜 표기를 "구획 시작점"으로 보고, 다음 날짜 표기가 나오기 전까지의
+  //   내용은 전부 같은 날짜에 속하는 것으로 묶는다 (여러 날짜 표기 형식 지원)
+  // ==========================================================================
+  function tryParseLineDate(line, baseYear){
+    let m;
+    // 260212 (YYMMDD, 6자리)
+    m = line.match(/^(\d{2})(\d{2})(\d{2})(?=$|[^0-9])/);
+    if(m){
+      const mm=parseInt(m[2],10), dd=parseInt(m[3],10);
+      if(mm>=1 && mm<=12 && dd>=1 && dd<=31){
+        return { dateStr: `20${m[1]}-${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`, matchLen: m[0].length };
+      }
+    }
+    // 2026-02-12 / 2026.02.12 / 2026/02/12
+    m = line.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+    if(m){
+      const mm=parseInt(m[2],10), dd=parseInt(m[3],10);
+      if(mm>=1 && mm<=12 && dd>=1 && dd<=31){
+        return { dateStr: `${m[1]}-${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`, matchLen: m[0].length };
+      }
+    }
+    // 2월 12일 / 2월12일
+    m = line.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+    if(m){
+      const mm=parseInt(m[1],10), dd=parseInt(m[2],10);
+      if(mm>=1 && mm<=12 && dd>=1 && dd<=31){
+        return { dateStr: `${baseYear}-${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`, matchLen: m[0].length };
+      }
+    }
+    // 2/12, 02/12 (연도 없는 슬래시 표기)
+    m = line.match(/^(\d{1,2})\/(\d{1,2})(?=$|[^0-9])/);
+    if(m){
+      const mm=parseInt(m[1],10), dd=parseInt(m[2],10);
+      if(mm>=1 && mm<=12 && dd>=1 && dd<=31){
+        return { dateStr: `${baseYear}-${String(mm).padStart(2,"0")}-${String(dd).padStart(2,"0")}`, matchLen: m[0].length };
+      }
+    }
+    return null;
+  }
+
+  function splitTextByDates(text, defaultCompany){
+    if(!text) return [];
+    const lines = text.split(/\r?\n/);
+    const baseYear = new Date().getFullYear();
+    const boundaries = [];
+    lines.forEach((line, idx)=>{
+      const trimmed = line.trim();
+      if(!trimmed) return;
+      const found = tryParseLineDate(trimmed, baseYear);
+      if(found) boundaries.push({ lineIdx: idx, dateStr: found.dateStr, matchLen: found.matchLen, trimmedLine: trimmed });
+    });
+
+    if(boundaries.length === 0){
+      // 인식 가능한 날짜 표기가 하나도 없으면 파일 전체를 한 덩어리로 취급
+      return [{ date: todayStr(), title: defaultCompany || "미팅록", lines: [text] }];
+    }
+
+    const blocks = [];
+    // 첫 날짜 표기 이전 내용(참석자 안내 등)은 첫 블록 본문 앞에 붙여서 유지
+    const preamble = lines.slice(0, boundaries[0].lineIdx).join("\n").trim();
+
+    for(let i=0;i<boundaries.length;i++){
+      const b = boundaries[i];
+      const endIdx = (i+1 < boundaries.length) ? boundaries[i+1].lineIdx : lines.length;
+      const bodyLines = lines.slice(b.lineIdx+1, endIdx);
+      // 날짜가 적힌 줄에서 날짜 표기 자체만 떼어내고, 같은 줄에 남은 텍스트(소제목 등)는 본문에 포함
+      const restOfDateLine = b.trimmedLine.slice(b.matchLen).replace(/^[\s:\-–_]+/, "").trim();
+      const contentParts = [];
+      if(i===0 && preamble) contentParts.push(preamble);
+      if(restOfDateLine) contentParts.push(restOfDateLine);
+      contentParts.push(...bodyLines);
+      const chunkText = contentParts.join("\n").trim();
+      blocks.push({ date: b.dateStr, title: defaultCompany || "미팅록", lines: [chunkText || b.trimmedLine] });
+    }
+    return blocks;
+  }
+
+  function extractCompanyGuess(text){
+    if(!text) return "미분류";
+    const patterns = [/업체\s*[:\-]\s*(.+)/, /거래처\s*[:\-]\s*(.+)/, /브랜드\s*[:\-]\s*(.+)/, /제품\s*[:\-]\s*(.+)/];
+    for(const p of patterns){
+      const m = text.match(p);
+      if(m) return m[1].trim().split(/[,\/|]/)[0].trim().slice(0,20);
+    }
+    return "미분류";
+  }
+
+  // ==========================================================================
+  // MEETINGS (업체별 → 미팅별 2중 아코디언)
+  // ==========================================================================
+  const meetingList = document.getElementById("meetingList");
+  const meetingCount = document.getElementById("meetingCount");
+  const meetingModalOverlay = document.getElementById("meetingModalOverlay");
+  const meetingSearch = document.getElementById("meetingSearch");
+  let editingMeetingId = null;
+
+  function searchMatch(m, q){
+    const decisions = state.decisions.filter(d=>d.meeting_id===m.id).map(d=>d.content).join(" ");
+    const actions = state.actionItems.filter(a=>a.meeting_id===m.id).map(a=>a.content).join(" ");
+    const schedule = state.scheduleItems.filter(s=>s.meeting_id===m.id).map(s=>s.content).join(" ");
+    const hay = [m.company, m.title, m.attendees, m.agenda, m.raw_content, decisions, actions, schedule].filter(Boolean).join(" ").toLowerCase();
+    return hay.includes(q);
+  }
+
+  function buildMeetingCardAccordion(m){
+    const wrapper = document.createElement("div");
+    wrapper.className = "meeting-card-accordion";
+    const decisions = state.decisions.filter(d=>d.meeting_id===m.id);
+    const actions = state.actionItems.filter(a=>a.meeting_id===m.id);
+    const schedule = state.scheduleItems.filter(s=>s.meeting_id===m.id);
+    const doneActionCount = actions.filter(a=>a.done).length;
+    const tags = [];
+    if(m.parse_status === "pending") tags.push(`<span class="mtag pending">🪄 AI 정리 중...</span>`);
+    if(m.parse_status === "failed") tags.push(`<span class="mtag pending" style="color:var(--red);">AI 정리 실패</span>`);
+    if(decisions.length) tags.push(`<span class="mtag decision">결정 ${decisions.length}</span>`);
+    if(actions.length) tags.push(`<span class="mtag action">액션 ${doneActionCount}/${actions.length} 완료</span>`);
+    if(schedule.length) tags.push(`<span class="mtag sched">일정 ${schedule.length}</span>`);
+    wrapper.innerHTML = `
+      <div class="meeting-card-header">
+        <div class="mtitle-group">
+          <span class="arrow">▶</span>
+          <span class="mtitle">${escapeHtml(m.title||"(제목 없음)")}</span>
+          <span class="mdate">(${m.meeting_date||""})</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          ${tags.length ? `<div class="mtags">${tags.join("")}</div>` : ""}
+          <button class="small-btn edit-btn" type="button">✏️ 수정/관리</button>
+        </div>
+      </div>
+      <div class="meeting-card-body">
+        ${m.attendees ? `<div style="font-size:12px; color:var(--sub); margin-bottom:8px;"><b>참석자:</b> ${escapeHtml(m.attendees)}</div>` : ""}
+        ${decisions.length ? `<div class="section-label">📌 주요 결정 사항</div><div class="mcontent-box">${decisions.map(d=>escapeHtml(d.content)).join("\n")}</div>` : ""}
+        ${actions.length ? `<div class="section-label">⚡ 액션 아이템</div><div class="mcontent-box">${actions.map(a=>`${a.done?'✅':'🔲'} ${escapeHtml(a.content)}${a.due_date?` <b>[${a.due_date}]</b>`:""}${a.assignee?` (담당: ${escapeHtml(a.assignee)})`:""}`).join("\n")}</div>` : ""}
+        <div class="section-label">📄 회의 원문 내용</div>
+        <div class="mcontent-box">${escapeHtml(m.raw_content || "원문 내용이 없습니다.")}</div>
+      </div>
+    `;
+    wrapper.querySelector(".meeting-card-header").addEventListener("click", (e)=>{
+      if(e.target.closest(".edit-btn")) return;
+      wrapper.classList.toggle("open");
+    });
+    wrapper.querySelector(".edit-btn").addEventListener("click", (e)=>{ e.stopPropagation(); openMeetingModal(m.id); });
+    return wrapper;
+  }
+
+  function renderMeetingList(){
+    const q = meetingSearch.value.trim().toLowerCase();
+    let list = [...state.meetings];
+    if(q) list = list.filter(m=>searchMatch(m,q));
+    meetingCount.textContent = state.meetings.length;
+    meetingList.innerHTML = "";
+    if(list.length===0){ meetingList.innerHTML = `<div class="empty-hint">미팅록이 없습니다. 파일을 업로드하거나 새로 작성해보세요.</div>`; return; }
+    const groups = {};
+    list.forEach(m=>{ const key = (m.company && m.company.trim()) || "미분류"; (groups[key] = groups[key] || []).push(m); });
+    Object.keys(groups).forEach(g=> groups[g].sort((a,b)=> (b.meeting_date||"").localeCompare(a.meeting_date||"")));
+    const groupNames = Object.keys(groups).sort((a,b)=>{
+      if(a==="미분류") return 1; if(b==="미분류") return -1;
+      const la = groups[a][0] ? groups[a][0].meeting_date||"" : "";
+      const lb = groups[b][0] ? groups[b][0].meeting_date||"" : "";
+      return lb.localeCompare(la);
+    });
+    groupNames.forEach(g=>{
+      const companyAccordion = document.createElement("div");
+      const defaultOpen = q.length > 0;
+      companyAccordion.className = "company-accordion" + (defaultOpen ? " open" : "");
+      companyAccordion.innerHTML = `
+        <div class="company-header">
+          <div class="company-title-wrap"><span class="c-arrow">▶</span><span class="company-name">🏢 ${escapeHtml(g)}</span></div>
+          <span class="company-count">${groups[g].length}건의 미팅록</span>
+        </div>
+        <div class="company-body"><div class="meeting-group-list"></div></div>
+      `;
+      companyAccordion.querySelector(".company-header").addEventListener("click", ()=> companyAccordion.classList.toggle("open"));
+      const listWrap = companyAccordion.querySelector(".meeting-group-list");
+      groups[g].forEach(m=> listWrap.appendChild(buildMeetingCardAccordion(m)));
+      meetingList.appendChild(companyAccordion);
+    });
+  }
+  meetingSearch.addEventListener("input", renderMeetingList);
+
+  // ---- 미팅 모달: 결정/액션/일정 행 단위 렌더링 ----
+  function renderMeetingModalSubLists(){
+    if(!editingMeetingId) return;
+    const decisions = state.decisions.filter(d=>d.meeting_id===editingMeetingId).sort((a,b)=>a.sort_order-b.sort_order);
+    const actions = state.actionItems.filter(a=>a.meeting_id===editingMeetingId).sort((a,b)=>a.sort_order-b.sort_order);
+    const schedule = state.scheduleItems.filter(s=>s.meeting_id===editingMeetingId);
+
+    const decisionListEl = document.getElementById("decisionList");
+    decisionListEl.innerHTML = "";
+    if(decisions.length===0) decisionListEl.innerHTML = `<div class="empty-hint">아직 없습니다</div>`;
+    decisions.forEach(d=>{
+      const row = document.createElement("div");
+      row.className = "todo-item";
+      row.innerHTML = `<span class="todo-text">${escapeHtml(d.content)}</span><button class="btn-icon" title="삭제">✕</button>`;
+      row.querySelector(".btn-icon").addEventListener("click", async ()=>{
+        await dbDelete("meeting_decisions", d.id);
+        localRemove("decisions", d.id);
+        renderMeetingModalSubLists(); renderMeetingList();
+      });
+      decisionListEl.appendChild(row);
+    });
+
+    const aiListEl = document.getElementById("aiList");
+    aiListEl.innerHTML = "";
+    if(actions.length===0) aiListEl.innerHTML = `<div class="empty-hint">아직 없습니다</div>`;
+    actions.forEach(ai=>{
+      const row = document.createElement("div");
+      row.className = "action-item-row" + (ai.done ? " done" : "");
+      row.innerHTML = `
+        <input type="checkbox" ${ai.done ? "checked" : ""}>
+        <span class="ai-text">${escapeHtml(ai.content)}${ai.assignee?` <small style="color:var(--sub);">(담당: ${escapeHtml(ai.assignee)})</small>`:""}</span>
+        <input type="date" class="mini-date" value="${ai.due_date||""}">
+        <button class="small-btn todo-link-btn ${ai.linked_todo_id ? 'added' : ''}" ${ai.linked_todo_id?'disabled':''}>${ai.linked_todo_id ? 'Todo 등록됨' : 'Todo 독립 추가'}</button>
+        <button class="btn-icon" title="삭제">✕</button>
+      `;
+      row.querySelector("input[type=checkbox]").addEventListener("change", async (e)=>{
+        await dbUpdate("meeting_action_items", ai.id, { done: e.target.checked });
+        localUpsert("actionItems", { ...ai, done: e.target.checked });
+        if(ai.linked_todo_id){ await dbUpdate("todos", ai.linked_todo_id, { done: e.target.checked }); }
+        renderAll();
+      });
+      row.querySelector(".mini-date").addEventListener("change", async (e)=>{
+        const updated = await dbUpdate("meeting_action_items", ai.id, { due_date: e.target.value || null });
+        localUpsert("actionItems", updated);
+        renderAll();
+      });
+      row.querySelector(".todo-link-btn").addEventListener("click", async ()=>{
+        const m = state.meetings.find(x=>x.id===ai.meeting_id);
+        const todoRow = await dbInsert("todos", {
+          workspace_id: WORKSPACE_ID, text: `[${m?.company||'미팅'}] ${ai.content}`,
+          due_date: ai.due_date || null, priority:"mid", done: ai.done, source_action_item_id: ai.id,
+        });
+        localUpsert("todos", todoRow);
+        const updated = await dbUpdate("meeting_action_items", ai.id, { linked_todo_id: todoRow.id });
+        localUpsert("actionItems", updated);
+        renderAll();
+      });
+      row.querySelector(".btn-icon").addEventListener("click", async ()=>{
+        await dbDelete("meeting_action_items", ai.id);
+        localRemove("actionItems", ai.id);
+        renderMeetingModalSubLists(); renderMeetingList(); renderTodoPanel(); renderCalendar();
+      });
+      aiListEl.appendChild(row);
+    });
+
+    const schListEl = document.getElementById("schList");
+    schListEl.innerHTML = "";
+    if(schedule.length===0) schListEl.innerHTML = `<div class="empty-hint">아직 없습니다</div>`;
+    schedule.forEach(s=>{
+      const row = document.createElement("div");
+      row.className = "action-item-row";
+      row.innerHTML = `
+        <input type="date" class="mini-date" value="${s.scheduled_date||""}">
+        <span class="ai-text">${escapeHtml(s.content)}</span>
+        <button class="small-btn cal-add-btn ${s.added_to_calendar?'added':''}" ${(!s.scheduled_date || s.added_to_calendar)?'disabled':''}>${s.added_to_calendar?'캘린더 추가됨':'캘린더에 추가'}</button>
+        <button class="btn-icon" title="삭제">✕</button>
+      `;
+      row.querySelector(".mini-date").addEventListener("change", async (e)=>{
+        const updated = await dbUpdate("meeting_schedule_items", s.id, { scheduled_date: e.target.value || null });
+        localUpsert("scheduleItems", updated);
+        renderMeetingModalSubLists();
+      });
+      row.querySelector(".cal-add-btn").addEventListener("click", async ()=>{
+        const m = state.meetings.find(x=>x.id===s.meeting_id);
+        const eventRow = await dbInsert("events", {
+          workspace_id: WORKSPACE_ID, title: (m?.title||"미팅")+" - "+s.content, event_date: s.scheduled_date,
+          category:"미팅", memo:"미팅록 자동 추출 일정", source_schedule_item_id: s.id,
+        });
+        localUpsert("events", eventRow);
+        const updated = await dbUpdate("meeting_schedule_items", s.id, { added_to_calendar:true, linked_event_id: eventRow.id });
+        localUpsert("scheduleItems", updated);
+        renderAll();
+      });
+      row.querySelector(".btn-icon").addEventListener("click", async ()=>{
+        await dbDelete("meeting_schedule_items", s.id);
+        localRemove("scheduleItems", s.id);
+        renderMeetingModalSubLists(); renderMeetingList();
+      });
+      schListEl.appendChild(row);
+    });
+  }
+
+  document.getElementById("addDecisionBtn").addEventListener("click", async ()=>{
+    if(!editingMeetingId){ alert("먼저 '헤더 정보 저장'으로 미팅록을 생성한 뒤 항목을 추가해주세요."); return; }
+    const content = prompt("결정 사항을 입력하세요:");
+    if(!content || !content.trim()) return;
+    const sortOrder = state.decisions.filter(d=>d.meeting_id===editingMeetingId).length;
+    const row = await dbInsert("meeting_decisions", { meeting_id: editingMeetingId, workspace_id: WORKSPACE_ID, content: content.trim(), sort_order: sortOrder });
+    localUpsert("decisions", row);
+    renderMeetingModalSubLists(); renderMeetingList();
+  });
+  document.getElementById("addActionBtn").addEventListener("click", async ()=>{
+    if(!editingMeetingId){ alert("먼저 '헤더 정보 저장'으로 미팅록을 생성한 뒤 항목을 추가해주세요."); return; }
+    const content = prompt("액션 아이템을 입력하세요:");
+    if(!content || !content.trim()) return;
+    const sortOrder = state.actionItems.filter(a=>a.meeting_id===editingMeetingId).length;
+    const row = await dbInsert("meeting_action_items", { meeting_id: editingMeetingId, workspace_id: WORKSPACE_ID, content: content.trim(), sort_order: sortOrder, done:false });
+    localUpsert("actionItems", row);
+    renderMeetingModalSubLists(); renderMeetingList(); renderTodoPanel(); renderCalendar();
+  });
+  document.getElementById("addScheduleBtn").addEventListener("click", async ()=>{
+    if(!editingMeetingId){ alert("먼저 '헤더 정보 저장'으로 미팅록을 생성한 뒤 항목을 추가해주세요."); return; }
+    const content = prompt("일정 내용을 입력하세요:");
+    if(!content || !content.trim()) return;
+    const row = await dbInsert("meeting_schedule_items", { meeting_id: editingMeetingId, workspace_id: WORKSPACE_ID, content: content.trim() });
+    localUpsert("scheduleItems", row);
+    renderMeetingModalSubLists(); renderMeetingList();
+  });
+
+  function updateParseStatusLine(){
+    const line = document.getElementById("parseStatusLine");
+    if(!editingMeetingId){ line.style.display = "none"; return; }
+    const m = state.meetings.find(x=>x.id===editingMeetingId);
+    if(!m || m.parse_status === "none"){ line.style.display = "none"; return; }
+    line.style.display = "block";
+    line.className = "parse-status-line " + m.parse_status;
+    line.textContent = m.parse_status === "pending" ? "🪄 Claude가 본문을 정리하는 중입니다..."
+      : m.parse_status === "done" ? `✅ AI 정리 완료 (${m.parse_model || ""})`
+      : "❌ AI 정리에 실패했습니다. 다시 시도해주세요.";
+  }
+
+  async function openMeetingModal(id){
+    editingMeetingId = id;
+    const m = id ? state.meetings.find(x=>x.id===id) : null;
+    document.getElementById("meetingModalTitle").textContent = m ? "미팅록 수정" : "새 미팅록 작성";
+    document.getElementById("mtDate").value = m ? m.meeting_date : todayStr();
+    document.getElementById("mtCompany").value = m ? (m.company||"") : "";
+    document.getElementById("mtAttendees").value = m ? (m.attendees||"") : "";
+    document.getElementById("mtTitle").value = m ? m.title : "";
+    document.getElementById("mtAgenda").value = m ? (m.agenda||"") : "";
+    document.getElementById("mtRaw").value = m ? (m.raw_content||"") : "";
+    document.getElementById("deleteMeetingBtn").style.display = m ? "inline-block" : "none";
+    updateParseStatusLine();
+    renderMeetingModalSubLists();
+    meetingModalOverlay.classList.add("open");
+  }
+  document.getElementById("newMeetingBtn").addEventListener("click", ()=> openMeetingModal(null));
+  document.getElementById("closeMeetingModal").addEventListener("click", ()=> meetingModalOverlay.classList.remove("open"));
+  meetingModalOverlay.addEventListener("click", e=>{ if(e.target===meetingModalOverlay) meetingModalOverlay.classList.remove("open"); });
+
+  // ---- 🪄 AI로 자동 정리 (Edge Function 호출) ----
+  async function runAiParse(meetingId, rawContent, meetingDateHint, fileName){
+    const btn = document.getElementById("mtAutoParseBtn");
+    btn.disabled = true; btn.textContent = "🪄 정리 중...";
+    localUpsert("meetings", { ...state.meetings.find(m=>m.id===meetingId), parse_status:"pending" });
+    renderAll();
+    try{
+      const { data, error } = await sb.functions.invoke(PARSE_FUNCTION_NAME, {
+        body: { meetingId, rawContent, meetingDateHint, fileName },
+      });
+      if(error) throw error;
+      if(data && data.ok === false) throw new Error(data.error);
+      // 실제 최신 상태는 Realtime으로 곧 반영되지만, 혹시 놓칠 경우를 대비해 한 번 더 동기화
+      await refetchMeeting(meetingId);
+    }catch(err){
+      console.error(err);
+      alert("AI 자동 정리에 실패했습니다: " + (err.message || err) + "\n(parse-meeting Edge Function이 배포되어 있는지, ANTHROPIC_API_KEY가 설정되어 있는지 확인해주세요)");
+      await refetchMeeting(meetingId);
+    }finally{
+      btn.disabled = false; btn.textContent = "🪄 AI로 자동 정리";
+      renderAll();
+    }
+  }
+  async function refetchMeeting(meetingId){
+    const [{ data: m }, { data: dc }, { data: ai }, { data: sc }] = await Promise.all([
+      sb.from("meetings").select("*").eq("id", meetingId).single(),
+      sb.from("meeting_decisions").select("*").eq("meeting_id", meetingId),
+      sb.from("meeting_action_items").select("*").eq("meeting_id", meetingId),
+      sb.from("meeting_schedule_items").select("*").eq("meeting_id", meetingId),
+    ]);
+    if(m) localUpsert("meetings", m);
+    state.decisions = state.decisions.filter(d=>d.meeting_id!==meetingId).concat(dc||[]);
+    state.actionItems = state.actionItems.filter(a=>a.meeting_id!==meetingId).concat(ai||[]);
+    state.scheduleItems = state.scheduleItems.filter(s=>s.meeting_id!==meetingId).concat(sc||[]);
+  }
+
+  document.getElementById("mtAutoParseBtn").addEventListener("click", async ()=>{
+    const raw = document.getElementById("mtRaw").value.trim();
+    if(!raw){ alert("정리할 본문 내용을 입력해주세요."); return; }
+    let meetingId = editingMeetingId;
+    if(!meetingId){
+      // 아직 저장 전이면 먼저 헤더를 저장해서 meeting_id를 만든다
+      const created = await saveMeetingHeader();
+      if(!created) return;
+      meetingId = created.id;
+    }
+    const meetingDateHint = document.getElementById("mtDate").value || todayStr();
+    await runAiParse(meetingId, raw, meetingDateHint, null);
+  });
+
+  async function saveMeetingHeader(){
+    const title = document.getElementById("mtTitle").value.trim();
+    if(!title){ alert("제목을 입력해주세요"); return null; }
+    const payload = {
+      company: document.getElementById("mtCompany").value.trim() || "미분류",
+      title,
+      meeting_date: document.getElementById("mtDate").value || todayStr(),
+      attendees: document.getElementById("mtAttendees").value.trim() || null,
+      agenda: document.getElementById("mtAgenda").value.trim() || null,
+      raw_content: document.getElementById("mtRaw").value || null,
+    };
+    let row;
+    if(editingMeetingId){
+      row = await dbUpdate("meetings", editingMeetingId, payload);
+    } else {
+      row = await dbInsert("meetings", { ...payload, workspace_id: WORKSPACE_ID, source_type:"manual" });
+      editingMeetingId = row.id;
+    }
+    localUpsert("meetings", row);
+    renderMeetingList();
+    return row;
+  }
+
+  document.getElementById("saveMeetingBtn").addEventListener("click", async ()=>{
+    const row = await saveMeetingHeader();
+    if(row){
+      openMeetingModal(row.id);
+      alert("저장되었습니다.");
+    }
+  });
+
+  document.getElementById("deleteMeetingBtn").addEventListener("click", async ()=>{
+    if(!editingMeetingId) return;
+    if(!confirm("이 미팅록을 삭제할까요? (결정사항/액션아이템/일정도 함께 삭제됩니다)")) return;
+    await dbDelete("meetings", editingMeetingId);
+    localRemove("meetings", editingMeetingId);
+    state.decisions = state.decisions.filter(d=>d.meeting_id!==editingMeetingId);
+    state.actionItems = state.actionItems.filter(a=>a.meeting_id!==editingMeetingId);
+    state.scheduleItems = state.scheduleItems.filter(s=>s.meeting_id!==editingMeetingId);
+    editingMeetingId = null;
+    meetingModalOverlay.classList.remove("open");
+    renderAll();
+  });
+
+  // ==========================================================================
+  // 파일 업로드 (txt, docx, pdf) - 텍스트 추출은 클라이언트, 구조화 파싱은 AI(서버)
+  // ==========================================================================
+  const dropZone = document.getElementById("dropZone");
+  const fileInput = document.getElementById("fileUploadInput");
+  dropZone.addEventListener("click", ()=> fileInput.click());
+  dropZone.addEventListener("dragover", e=>{ e.preventDefault(); dropZone.style.borderColor="var(--accent)"; });
+  dropZone.addEventListener("dragleave", ()=>{ dropZone.style.borderColor=""; });
+  dropZone.addEventListener("drop", e=>{ e.preventDefault(); dropZone.style.borderColor=""; if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]); });
+  fileInput.addEventListener("change", e=>{ if(e.target.files.length) handleFile(e.target.files[0]); fileInput.value=""; });
+
+  function handleFile(file){
+    const name = file.name;
+    const ext = name.split(".").pop().toLowerCase();
+    if(ext === "txt"){
+      const reader = new FileReader();
+      reader.onload = ()=> createMeetingsFromUpload(name, reader.result);
+      reader.readAsText(file);
+    } else if(ext === "docx"){
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        mammoth.extractRawText({arrayBuffer: reader.result}).then(res=> createMeetingsFromUpload(name, res.value))
+          .catch(err=> alert("docx 읽기 오류: " + err.message));
+      };
+      reader.readAsArrayBuffer(file);
+    } else if(ext === "pdf"){
+      const reader = new FileReader();
+      reader.onload = function(){
+        const typedarray = new Uint8Array(this.result);
+        pdfjsLib.getDocument(typedarray).promise.then(pdf=>{
+          const pagePromises = [];
+          for(let i=1;i<=pdf.numPages;i++){
+            pagePromises.push(pdf.getPage(i).then(page=> page.getTextContent()).then(tc=> tc.items.map(it=>it.str).join(" ")));
+          }
+          return Promise.all(pagePromises);
+        }).then(pagesText=> createMeetingsFromUpload(name, pagesText.join("\n")))
+          .catch(err=> alert("PDF 파싱 오류: " + err.message));
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      alert("txt, docx, pdf 파일만 지원합니다.");
+    }
+  }
+
+  async function createMeetingsFromUpload(fileName, text){
+    const titleGuess = fileName.replace(/\.[^.]+$/,"");
+    const today = todayStr();
+    const company = extractCompanyGuess(text) !== "미분류" ? extractCompanyGuess(text) : titleGuess;
+    const blocks = splitTextByDates(text, company);
+    const created = [];
+    for(const b of blocks){
+      const blockText = b.lines.join("\n");
+      const bDate = b.date || today;
+      const row = await dbInsert("meetings", {
+        workspace_id: WORKSPACE_ID, company, title: b.title || titleGuess, meeting_date: bDate,
+        raw_content: blockText, file_name: fileName, source_type: "upload",
+      });
+      localUpsert("meetings", row);
+      created.push(row);
+    }
+    renderMeetingList();
+    if(blocks.length > 1) alert(`파일에서 날짜가 다른 ${blocks.length}개의 미팅록이 감지되어 각각 생성되었습니다. 지금부터 순서대로 AI 정리를 실행합니다.`);
+    for(const row of created){
+      await runAiParse(row.id, row.raw_content, row.meeting_date, fileName);
+    }
+  }
+
+  // ==========================================================================
+  // INIT
+  // ==========================================================================
+  async function init(){
+    if(NOT_CONFIGURED){
+      return; // 설정 전에는 아무 것도 시도하지 않음 (콘솔에 계속 에러 나는 것 방지)
+    }
+    try{
+      WORKSPACE_ID = await ensureWorkspace();
+      await loadAllData();
+      subscribeRealtime();
+      renderTodoPanel();
+      renderCalendar();
+      renderMeetingList();
+    }catch(err){
+      console.error(err);
+      connBanner.innerHTML = `<div class="conn-banner error">⚠️ 초기화 실패: ${escapeHtml(err.message||String(err))}</div>`;
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>
